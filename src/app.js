@@ -1,5 +1,6 @@
 import { Logger } from "./logger.js";
 import { getSystemHealth } from "./health.js";
+import { EventBus } from "./event-bus.js";
 
 /**
  * Application core service providing basic utility, logging, and status functions.
@@ -10,6 +11,7 @@ export class AppService {
     this.version = version;
     this.startedAt = new Date();
     this.logger = new Logger({ namespace: name, minLevel: options.logLevel || "info" });
+    this.events = new EventBus();
   }
 
   /**
@@ -17,11 +19,13 @@ export class AppService {
    */
   getStatus() {
     const health = getSystemHealth(this.startedAt);
-    return {
+    const status = {
       name: this.name,
       version: this.version,
       ...health
     };
+    this.events.emit("status:check", status);
+    return status;
   }
 
   /**
@@ -31,6 +35,8 @@ export class AppService {
   greet(user = "Developer") {
     const message = `Hello, ${user}! Welcome to ${this.name} v${this.version}.`;
     this.logger.info("Greeting dispatched", { recipient: user });
+    this.events.emit("greeting", { recipient: user, message });
     return message;
   }
 }
+
