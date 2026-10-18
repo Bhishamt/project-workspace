@@ -7,12 +7,16 @@
   "scripts": {
     "start": "node src/index.js",
     "start:server": "node src/server.js",
-    "test": "node --test"
+    "test": "node --test",
+    "validate": "node scripts/validate.js"
   },
   "keywords": [
     "clean-architecture",
     "starter",
-    "modular"
+    "modular",
+    "event-bus",
+    "http-server",
+    "health-check"
   ],
   "author": "Bhisham Thakur",
   "license": "MIT"
