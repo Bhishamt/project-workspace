@@ -1,9 +1,10 @@
 import { Logger } from "./logger.js";
 import { getSystemHealth } from "./health.js";
 import { EventBus } from "./event-bus.js";
+import { CacheStore } from "./store.js";
 
 /**
- * Application core service providing basic utility, logging, and status functions.
+ * Application core service providing basic utility, logging, event dispatching, and cache storage.
  */
 export class AppService {
   constructor(name = "WorkspaceApp", version = "1.0.0", options = {}) {
@@ -12,6 +13,7 @@ export class AppService {
     this.startedAt = new Date();
     this.logger = new Logger({ namespace: name, minLevel: options.logLevel || "info" });
     this.events = new EventBus();
+    this.cache = new CacheStore({ defaultTtlMs: options.cacheTtlMs || null });
   }
 
   /**
@@ -22,6 +24,7 @@ export class AppService {
     const status = {
       name: this.name,
       version: this.version,
+      cache: this.cache.stats(),
       ...health
     };
     this.events.emit("status:check", status);
@@ -39,4 +42,3 @@ export class AppService {
     return message;
   }
 }
-

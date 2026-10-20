@@ -12,7 +12,7 @@ export function createServer(app = new AppService(config.appName)) {
   const router = new Router();
 
   // Attach standard service response headers and sendJson helper
-  router.use((req, res, next) => {
+  router.use(async (req, res, next) => {
     res.sendJson = (statusCode, data) => {
       if (!res.headersSent) {
         res.writeHead(statusCode, {
@@ -23,7 +23,32 @@ export function createServer(app = new AppService(config.appName)) {
       }
       res.end(JSON.stringify(data, null, 2));
     };
-    next();
+    await next();
+  });
+
+  // Parse JSON request body for POST/PUT requests
+  router.use(async (req, res, next) => {
+    if (req.method === "POST" || req.method === "PUT") {
+      const chunks = [];
+      for await (const chunk of req) {
+        chunks.push(chunk);
+      }
+      const raw = Buffer.concat(chunks).toString("utf-8");
+      if (raw.trim()) {
+        try {
+          req.body = JSON.parse(raw);
+        } catch {
+          return res.sendJson(400, {
+            error: "Bad Request",
+            message: "Malformed JSON payload in request body",
+            statusCode: 400
+          });
+        }
+      } else {
+        req.body = {};
+      }
+    }
+    await next();
   });
 
   router.get("/", (req, res) => {
@@ -36,6 +61,12 @@ export function createServer(app = new AppService(config.appName)) {
         { method: "GET", path: "/health", description: "System health and status snapshot" },
         { method: "GET", path: "/metrics", description: "Process memory, uptime, and telemetry" },
         { method: "GET", path: "/info", description: "Application metadata and runtime info" }
+      ],
+      cacheEndpoints: [
+        { method: "GET", path: "/cache/stats", description: "In-memory cache metrics and hit/miss statistics" },
+        { method: "GET", path: "/cache/:key", description: "Retrieve cached value by key" },
+        { method: "POST", path: "/cache", description: "Store key-value pair with optional TTL" },
+        { method: "DELETE", path: "/cache/:key", description: "Remove entry from cache" }
       ]
     });
   });
@@ -60,7 +91,8 @@ export function createServer(app = new AppService(config.appName)) {
         heapUsedMb: +(mem.heapUsed / 1024 / 1024).toFixed(2),
         externalMb: +(mem.external / 1024 / 1024).toFixed(2)
       },
-      eventListeners: app.events ? app.events.listenerCount() : 0
+      eventListeners: app.events ? app.events.listenerCount() : 0,
+      cacheStats: app.cache ? app.cache.stats() : null
     });
   });
 
@@ -74,6 +106,57 @@ export function createServer(app = new AppService(config.appName)) {
       pid: process.pid,
       environment: config.nodeEnv
     });
+  });
+
+  // In-memory cache endpoints
+  router.get("/cache/stats", (req, res) => {
+    res.sendJson(200, {
+      timestamp: new Date().toISOString(),
+      stats: app.cache.stats()
+    });
+  });
+
+  router.get("/cache/:key", (req, res) => {
+    const key = req.params.key;
+    const value = app.cache.get(key);
+    if (value === null) {
+      return res.sendJson(404, {
+        error: "Not Found",
+        message: `Key '${key}' not found or expired in cache`,
+        statusCode: 404
+      });
+    }
+    res.sendJson(200, { key, value });
+  });
+
+  router.post("/cache", (req, res) => {
+    const { key, value, ttlMs } = req.body || {};
+    if (!key || typeof key !== "string") {
+      return res.sendJson(400, {
+        error: "Bad Request",
+        message: "Property 'key' is required and must be a string",
+        statusCode: 400
+      });
+    }
+    if (value === undefined) {
+      return res.sendJson(400, {
+        error: "Bad Request",
+        message: "Property 'value' is required",
+        statusCode: 400
+      });
+    }
+    app.cache.set(key, value, { ttlMs });
+    res.sendJson(201, {
+      message: "Item stored in cache successfully",
+      key,
+      ttlMs: ttlMs || null
+    });
+  });
+
+  router.delete("/cache/:key", (req, res) => {
+    const key = req.params.key;
+    const deleted = app.cache.delete(key);
+    res.sendJson(200, { key, deleted });
   });
 
   const server = http.createServer((req, res) => {
