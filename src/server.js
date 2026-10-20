@@ -1,6 +1,7 @@
 import http from "node:http";
 import { AppService } from "./app.js";
 import { config } from "./config.js";
+import { Router } from "./router.js";
 
 /**
  * Creates and configures the native HTTP server with diagnostic endpoints.
@@ -8,77 +9,79 @@ import { config } from "./config.js";
  * @returns {http.Server}
  */
 export function createServer(app = new AppService(config.appName)) {
-  return http.createServer(async (req, res) => {
-    const url = new URL(req.url, `http://${req.headers.host || "localhost"}`);
-    const pathname = url.pathname;
-    const method = req.method;
+  const router = new Router();
 
-    const sendJson = (statusCode, data) => {
-      res.writeHead(statusCode, {
-        "Content-Type": "application/json; charset=utf-8",
-        "X-Service": app.name,
-        "X-Version": app.version
-      });
+  // Attach standard service response headers and sendJson helper
+  router.use((req, res, next) => {
+    res.sendJson = (statusCode, data) => {
+      if (!res.headersSent) {
+        res.writeHead(statusCode, {
+          "Content-Type": "application/json; charset=utf-8",
+          "X-Service": app.name,
+          "X-Version": app.version
+        });
+      }
       res.end(JSON.stringify(data, null, 2));
     };
+    next();
+  });
 
-    if (method === "GET" && pathname === "/") {
-      return sendJson(200, {
-        service: app.name,
-        version: app.version,
-        status: "online",
-        endpoints: [
-          { method: "GET", path: "/", description: "API root and discovery map" },
-          { method: "GET", path: "/health", description: "System health and status snapshot" },
-          { method: "GET", path: "/metrics", description: "Process memory, uptime, and telemetry" },
-          { method: "GET", path: "/info", description: "Application metadata and runtime info" }
-        ]
-      });
-    }
-
-    if (method === "GET" && pathname === "/health") {
-      const status = app.getStatus();
-      return sendJson(200, {
-        status: "healthy",
-        timestamp: new Date().toISOString(),
-        details: status
-      });
-    }
-
-    if (method === "GET" && pathname === "/metrics") {
-      const mem = process.memoryUsage();
-      return sendJson(200, {
-        timestamp: new Date().toISOString(),
-        uptimeSeconds: Math.floor(process.uptime()),
-        memory: {
-          rssMb: +(mem.rss / 1024 / 1024).toFixed(2),
-          heapTotalMb: +(mem.heapTotal / 1024 / 1024).toFixed(2),
-          heapUsedMb: +(mem.heapUsed / 1024 / 1024).toFixed(2),
-          externalMb: +(mem.external / 1024 / 1024).toFixed(2)
-        },
-        eventListeners: app.events ? app.events.listenerCount() : 0
-      });
-    }
-
-    if (method === "GET" && pathname === "/info") {
-      return sendJson(200, {
-        name: app.name,
-        version: app.version,
-        nodeVersion: process.version,
-        platform: process.platform,
-        architecture: process.arch,
-        pid: process.pid,
-        environment: config.nodeEnv
-      });
-    }
-
-    // Default 404 for unknown routes
-    sendJson(404, {
-      error: "Not Found",
-      message: `Endpoint '${pathname}' with method '${method}' was not found.`,
-      statusCode: 404
+  router.get("/", (req, res) => {
+    res.sendJson(200, {
+      service: app.name,
+      version: app.version,
+      status: "online",
+      endpoints: [
+        { method: "GET", path: "/", description: "API root and discovery map" },
+        { method: "GET", path: "/health", description: "System health and status snapshot" },
+        { method: "GET", path: "/metrics", description: "Process memory, uptime, and telemetry" },
+        { method: "GET", path: "/info", description: "Application metadata and runtime info" }
+      ]
     });
   });
+
+  router.get("/health", (req, res) => {
+    const status = app.getStatus();
+    res.sendJson(200, {
+      status: "healthy",
+      timestamp: new Date().toISOString(),
+      details: status
+    });
+  });
+
+  router.get("/metrics", (req, res) => {
+    const mem = process.memoryUsage();
+    res.sendJson(200, {
+      timestamp: new Date().toISOString(),
+      uptimeSeconds: Math.floor(process.uptime()),
+      memory: {
+        rssMb: +(mem.rss / 1024 / 1024).toFixed(2),
+        heapTotalMb: +(mem.heapTotal / 1024 / 1024).toFixed(2),
+        heapUsedMb: +(mem.heapUsed / 1024 / 1024).toFixed(2),
+        externalMb: +(mem.external / 1024 / 1024).toFixed(2)
+      },
+      eventListeners: app.events ? app.events.listenerCount() : 0
+    });
+  });
+
+  router.get("/info", (req, res) => {
+    res.sendJson(200, {
+      name: app.name,
+      version: app.version,
+      nodeVersion: process.version,
+      platform: process.platform,
+      architecture: process.arch,
+      pid: process.pid,
+      environment: config.nodeEnv
+    });
+  });
+
+  const server = http.createServer((req, res) => {
+    router.handle(req, res);
+  });
+
+  server.router = router;
+  return server;
 }
 
 /**
