@@ -1,5 +1,6 @@
 # Project Workspace
 
+[![CI Pipeline](https://github.com/Bhishamt/project-workspace/actions/workflows/ci.yml/badge.svg)](https://github.com/Bhishamt/project-workspace/actions/workflows/ci.yml)
 [![Node.js Version](https://img.shields.io/badge/node-%3E%3D18.0.0-brightgreen.svg)](https://nodejs.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
@@ -9,12 +10,14 @@ A modern, lightweight modular application built with clean architecture principl
 
 ## ✨ Features
 
-- **Modular Clean Architecture**: Strict separation between core domain services, configuration, telemetry, and transport layers.
+- **Modular Clean Architecture**: Strict separation between core domain services, configuration, telemetry, routing, and transport layers.
+- **Dynamic HTTP Router**: Zero-dependency routing engine supporting parameterized route matching (`:param`), query string extraction, and middleware pipelines.
+- **In-Memory Cache Store**: High-performance key-value cache with millisecond TTL expiration, hit/miss tracking, and automatic eviction.
 - **Asynchronous Event Bus**: High-performance pub/sub dispatcher with error-isolated subscriber execution and lifecycle hooks.
-- **Native HTTP Diagnostic Server**: Built-in RESTful health, metrics, and runtime telemetry endpoints without external web frameworks.
+- **Native HTTP Diagnostic Server**: Built-in RESTful health, metrics, cache operations, and runtime telemetry endpoints.
 - **Environment Validation**: Strict runtime configuration loader with type casting and fallbacks.
 - **Structured Logging**: Tiered logger (`DEBUG`, `INFO`, `WARN`, `ERROR`) with ISO timestamps and contextual payloads.
-- **System Telemetry**: Process memory breakdown (`rss`, `heapTotal`, `heapUsed`), platform telemetry, and uptime diagnostics.
+- **Continuous Integration**: GitHub Actions automated matrix testing across Node.js versions 18, 20, and 22.
 - **Built-in Test Suite**: Fast unit and integration tests powered by Node's native `node:test` runner.
 
 ---
@@ -23,8 +26,13 @@ A modern, lightweight modular application built with clean architecture principl
 
 ```text
 project-workspace/
+├── .github/
+│   └── workflows/
+│       └── ci.yml         # GitHub Actions automated test & validation workflow
 ├── docs/
 │   └── ARCHITECTURE.md    # Detailed architecture documentation & Mermaid diagrams
+├── scripts/
+│   └── validate.js        # Automated pre-flight integrity & syntax checker
 ├── src/
 │   ├── app.js             # Core AppService business logic & lifecycle events
 │   ├── config.js          # Environment configuration & validator
@@ -32,11 +40,15 @@ project-workspace/
 │   ├── health.js          # Memory and process diagnostics
 │   ├── index.js           # CLI bootstrap entry point
 │   ├── logger.js          # Structured logger utility
-│   └── server.js          # Native HTTP diagnostic & health server
+│   ├── router.js          # Parameterized HTTP router & middleware pipeline
+│   ├── server.js          # Native HTTP diagnostic & REST server
+│   └── store.js           # In-memory TTL key-value cache store
 ├── test/
 │   ├── app.test.js        # Core service & config unit tests
 │   ├── event-bus.test.js  # EventBus unit tests
-│   └── server.test.js     # HTTP server endpoint integration tests
+│   ├── router.test.js     # HTTP router unit tests
+│   ├── server.test.js     # HTTP server endpoint integration tests
+│   └── store.test.js      # Cache store & REST cache endpoint tests
 ├── .editorconfig          # Consistent code style guidelines
 ├── .env.example           # Example environment variables
 ├── .gitignore             # Git ignore definitions
@@ -87,18 +99,29 @@ When running `npm run start:server` (default `http://localhost:3000`):
 |---|---|---|
 | `GET` | `/` | API discovery catalogue and root service information |
 | `GET` | `/health` | Application status, uptime, and system diagnostics snapshot |
-| `GET` | `/metrics` | Memory metrics (RSS, Heap), uptime, and active event listeners |
+| `GET` | `/metrics` | Memory metrics (RSS, Heap), uptime, event listeners, and cache stats |
 | `GET` | `/info` | Runtime environment details (Node version, platform, PID) |
+| `GET` | `/cache/stats` | Real-time cache metrics (size, hits, misses, evictions, hitRatio) |
+| `GET` | `/cache/:key` | Retrieve cached item by key |
+| `POST` | `/cache` | Store key-value pair in cache (`{ "key": "foo", "value": "bar", "ttlMs": 60000 }`) |
+| `DELETE` | `/cache/:key` | Delete item from cache by key |
 
 ### Sample Response (`GET /health`)
 
 ```json
 {
   "status": "healthy",
-  "timestamp": "2026-10-18T14:30:00.000Z",
+  "timestamp": "2026-10-20T14:30:00.000Z",
   "details": {
     "name": "project-workspace",
     "version": "1.0.0",
+    "cache": {
+      "size": 3,
+      "hits": 14,
+      "misses": 2,
+      "evictions": 1,
+      "hitRatio": 0.875
+    },
     "uptimeSeconds": 42,
     "memory": {
       "heapUsedMb": 18.25,
@@ -107,6 +130,27 @@ When running `npm run start:server` (default `http://localhost:3000`):
     }
   }
 }
+```
+
+---
+
+## 💾 CacheStore Usage
+
+Manage ephemeral in-memory state with TTL:
+
+```javascript
+import { CacheStore } from "./src/store.js";
+
+const cache = new CacheStore({ defaultTtlMs: 60000 });
+
+// Set key with 10 second expiration
+cache.set("session:token", { userId: "user-1" }, { ttlMs: 10000 });
+
+// Retrieve value
+const session = cache.get("session:token");
+
+// Inspect stats
+console.log(cache.stats());
 ```
 
 ---
@@ -134,12 +178,18 @@ await bus.emit("user:signup", { email: "bhisham@example.com" });
 
 ---
 
-## 🧪 Running Tests
+## 🧪 Running Tests & Validation
 
 Execute the automated test suite:
 
 ```bash
 npm test
+```
+
+Execute the pre-flight structural validator:
+
+```bash
+npm run validate
 ```
 
 ---

@@ -41,7 +41,9 @@ const requiredSrcFiles = [
   "health.js",
   "index.js",
   "logger.js",
-  "server.js"
+  "router.js",
+  "server.js",
+  "store.js"
 ];
 
 for (const file of requiredSrcFiles) {
@@ -54,7 +56,7 @@ for (const file of requiredSrcFiles) {
 }
 
 // 3. Test dynamic import of modules
-for (const file of ["app.js", "config.js", "event-bus.js", "health.js", "logger.js", "server.js"]) {
+for (const file of ["app.js", "config.js", "event-bus.js", "health.js", "logger.js", "router.js", "server.js", "store.js"]) {
   const modulePath = path.join(rootDir, "src", file);
   await check(`Dynamic import src/${file}`, async () => {
     await import(`file://${modulePath.replace(/\\/g, "/")}`);
