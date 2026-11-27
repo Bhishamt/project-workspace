@@ -26,3 +26,10 @@ export function loadConfig(env = process.env) {
 }
 
 export const config = loadConfig();
+
+// API routes
+export const routes = {
+  health: '/health',
+  api: '/api/v1',
+};
+
