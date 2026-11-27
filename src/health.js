@@ -26,3 +26,8 @@ export function getSystemHealth(startedAt = new Date()) {
     }
   };
 }
+
+// Health check endpoint
+export function healthCheck(req, res) {
+  res.json({ status: 'ok', timestamp: new Date().toISOString() });
+}
