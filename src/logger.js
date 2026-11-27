@@ -65,3 +65,9 @@ export class Logger {
 }
 
 export const defaultLogger = new Logger({ namespace: "default" });
+
+// Request logging middleware
+export function requestLogger(req, res, next) {
+  console.log(req.method + ' ' + req.url);
+  next();
+}
